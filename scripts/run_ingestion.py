@@ -1,17 +1,9 @@
 from crawler.crawler import WebsiteCrawler
-from crawler.extractor import extract_text
 from vectorstore.vector_manager import VectorManager
-
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from langchain_core.documents import Document
-
-import requests
 
 
-def run_ingestion():
-    base_url = "https://en.wikipedia.org/wiki/Data_structure"
-
-    crawler = WebsiteCrawler(base_url)
+def run_ingestion(urls: list[str]):
     vector_manager = VectorManager()
 
     splitter = RecursiveCharacterTextSplitter(
@@ -19,44 +11,36 @@ def run_ingestion():
         chunk_overlap=100
     )
 
-    print("🔍 Crawling website...")
-    pages = crawler.crawl()
+    all_documents = []
 
-    # Fallback if crawler finds nothing
-    if not pages:
-        print("⚠️ No pages found via crawl, forcing base URL ingestion")
+    for base_url in urls:
+        print(f"🔍 Ingesting: {base_url}")
 
-        response = requests.get(
-            base_url,
-            timeout=10,
-            headers={"User-Agent": "Mozilla/5.0"}
-        )
+        crawler = WebsiteCrawler(base_url)
+        pages = crawler.crawl()
 
-        if response.status_code == 200:
-            text = extract_text(base_url, response.text)
-            if text.strip():
-                pages = [{
-                    "url": base_url,
-                    "content": text
-                }]
+        print(f"📄 Pages found for {base_url}: {len(pages)}")
 
-    print(f"📄 Pages found: {len(pages)}")
+        for page in pages:
+            content = page.get("content", "").strip()
 
-    documents = []
+            # 🚫 Skip empty / blocked pages
+            if len(content) < 300:
+                print(f"⏭️ Skipping weak page: {page.get('url')}")
+                continue
 
-    for page in pages:
-        text = page["content"]
-        docs = splitter.create_documents(
-            [text],
-            metadatas=[{"source": page["url"]}]
-        )
-        documents.extend(docs)
+            docs = splitter.create_documents(
+                [content],
+                metadatas=[{"source": page.get("url")}]
+            )
 
-    vector_manager.add_documents(documents)
+            all_documents.extend(docs)
 
-    print("✅ Ingestion completed using ChromaDB")
+    if not all_documents:
+        print("⚠️ No valid documents found")
+        return vector_manager
+
+    vector_manager.add_documents(all_documents)
+    print("✅ Ingestion completed")
+
     return vector_manager
-
-
-if __name__ == "__main__":
-    run_ingestion()
