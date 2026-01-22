@@ -1,16 +1,23 @@
 from bs4 import BeautifulSoup
-from urllib.parse import urljoin
+import re
 
-def extract_text(html, base_url):
+def extract_text(url: str, html: str) -> str:
     soup = BeautifulSoup(html, "html.parser")
 
-    for tag in soup(["script", "style", "nav", "footer", "header"]):
+    for tag in soup(["script", "style", "nav", "footer", "header", "aside"]):
         tag.decompose()
 
-    text = soup.get_text(separator=" ", strip=True)
+    texts = []
 
-    links = []
-    for a in soup.find_all("a", href=True):
-        links.append(urljoin(base_url, a["href"]))
+    for elem in soup.find_all("p"):
+        text = elem.get_text(" ", strip=True)
+        if len(text.split()) >= 5:
+            texts.append(text)
 
-    return text, links
+    clean_text = " ".join(texts)
+    clean_text = re.sub(r"\s+", " ", clean_text)
+
+    print(f"EXTRACTED TEXT LENGTH ({url}):", len(clean_text))
+    print("SAMPLE TEXT:", clean_text[:200])
+
+    return clean_text
